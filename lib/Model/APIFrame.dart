@@ -13,6 +13,7 @@ class APIFrame {
   final int orange_points;
   final List<APITeam> teams;
   final APILastThrow last_throw;
+  final APILastScore last_score;
   final String rules_changed_by;
   final int rules_changed_at;
   final Map<String, dynamic> raw;
@@ -32,6 +33,7 @@ class APIFrame {
     this.orange_points,
     this.teams,
     this.last_throw,
+    this.last_score,
     this.rules_changed_by,
     this.rules_changed_at,
     this.raw,
@@ -66,6 +68,16 @@ class APIFrame {
     if (json['last_throw'] != null) {
       lastThrowMap = APILastThrow.fromJson(json['last_throw']);
     }
+    var lastScoreMap = APILastScore(
+      disc_speed: 0,
+      distance_thrown: 0,
+      point_amount: 0,
+      team: "",
+      person_scored: "",
+    );
+    if (json['last_score'] != null && json['last_score'] is Map<String, dynamic>) {
+      lastScoreMap = APILastScore.fromJson(json['last_score']);
+    }
     return APIFrame(
       err_code: json['err_code'],
       err_description: json['err_description'],
@@ -81,6 +93,7 @@ class APIFrame {
       orange_points: json['orange_points'],
       teams: teamsMap,
       last_throw: lastThrowMap,
+      last_score: lastScoreMap,
       rules_changed_by: json['rules_changed_by'],
       rules_changed_at: json['rules_changed_at'],
       raw: json,
@@ -204,6 +217,32 @@ class APILastThrow {
       throw_align_to_movement_deg: json['throw_align_to_movement_deg'],
       off_axis_penalty: json['off_axis_penalty'],
       throw_move_penalty: json['throw_move_penal'],
+    );
+  }
+}
+
+class APILastScore {
+  final double disc_speed;
+  final double distance_thrown;
+  final int point_amount;
+  final String team;
+  final String person_scored;
+
+  APILastScore(
+      {this.disc_speed,
+      this.distance_thrown,
+      this.point_amount,
+      this.team,
+      this.person_scored});
+
+  factory APILastScore.fromJson(Map<String, dynamic> json) {
+    if (json == null) return null;
+    return APILastScore(
+      disc_speed: (json['disc_speed'] ?? 0).toDouble(),
+      distance_thrown: (json['distance_thrown'] ?? 0).toDouble(),
+      point_amount: json['point_amount'] ?? 0,
+      team: json['team'],
+      person_scored: json['person_scored'],
     );
   }
 }

@@ -35,12 +35,13 @@ dependencies:
   json_annotation: ^4.4.0
   # flutter_file_manager:
   # permission_handler:
-  # path_provider: ^2.0.3
+  path_provider: 
   # open_file: ^3.2.1
   share_plus: ^7.2.2
   intl:
   archive:
   flutter_riverpod: ^2.0.1
+  audioplayers: 
   # esys_flutter_share:
   #   git:
   #     url: git://github.com/jawad12345A/esys-flutter-share.git

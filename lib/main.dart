@@ -19,6 +19,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'Services/frame_fetcher.dart';
 import 'Services/other_api_fetchers.dart';
 import 'Services/spark_links.dart';
+import 'Services/tts_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -179,6 +180,7 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(sharedPreferencesProvider);
+    ref.watch(ttsServiceProvider); // Keep TTS Service alive
 
     return MaterialApp(
       title: 'Spark Mini',

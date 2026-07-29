@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spark_mini/Model/ColorSchemes.dart';
 import '../Model/LinkTypes.dart';
+import '../Services/tts_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
 
 class SettingsWidget extends ConsumerWidget {
@@ -133,26 +135,6 @@ class SettingsWidget extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: ListTile(
-                        title: Text("Surround with <>"),
-                        subtitle: Text("Makes links clickable in Discord"),
-                      ),
-                    ),
-                    Switch(
-                      value: settings.getBool('linkAngleBrackets'),
-                      onChanged: (bool value) {
-                        settings.setBool('linkAngleBrackets', value);
-                        ref.refresh(sharedPreferencesProvider);
-                      },
-                    ),
-                    SizedBox(
-                      width: 20,
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ListTile(
                         title: Text("Append team names"),
                         subtitle: Text(
                             "Adds auto-detected VRML team names to the end"),
@@ -257,45 +239,130 @@ class SettingsWidget extends ConsumerWidget {
             )
           ]),
         ),
-        // Card(
-        //     child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        //   Column(mainAxisSize: MainAxisSize.min, children: [
-        //     SizedBox(
-        //       height: 10,
-        //     ),
-        //     Text(
-        //       "Replays",
-        //       style: TextStyle(
-        //         fontWeight: FontWeight.bold,
-        //       ),
-        //     ),
-        //     SizedBox(
-        //       width: 20,
-        //     ),
-        //     Row(children: [
-        //       Expanded(
-        //         child: ListTile(
-        //           title: Text("Save Replays"),
-        //           subtitle: Text(
-        //               "Replays are recorded in the .echoreplay file format, which contains all API data from the game. Echoreplay files to not contain any video or audio data. The most common use of .echoreplay files is in the Echo VR Replay Viewer"),
-        //         ),
-        //       ),
-        //       Switch(
-        //         value: settings.saveReplays,
-        //         onChanged: (bool value) {
-        //           settings.setSaveReplays(value);
-        //           ref.refresh(sharedPreferencesProvider);
-        //         },
-        //       ),
-        //       SizedBox(
-        //         width: 20,
-        //       ),
-        //     ]),
-        //     SizedBox(
-        //       height: 10,
-        //     ),
-        //   ]),
-        // ]))
+        Card(
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 10),
+                Text("Text-To-Speech (TTS)", style: TextStyle(fontWeight: FontWeight.bold)),
+                _buildTTSSwitch(ref, settings, "Enable TTS", "Master toggle for voice alerts", "enableTTS", false, "Text to speech enabled"),
+                _buildTTSSwitch(ref, settings, "Player Join", "Announce when a player joins", "ttsPlayerJoin", false, "Cat joined orange", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Player Leave", "Announce when a player leaves", "ttsPlayerLeave", false, "Cat left orange", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Player Switch", "Announce when a player switches teams", "ttsPlayerSwitch", false, "Cat switched to blue from orange", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Game Paused", "Announce pauses and unpauses", "ttsPauses", false, "Orange paused", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Goals", "Announce when a team scores", "ttsGoals", false, "Orange team scored", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Goal Distance", "Announce distance thrown on goal", "ttsGoalDistance", false, "23 meters", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Goal Speed", "Announce disc speed on goal", "ttsGoalSpeed", false, "19 meters per second", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Throw Speed", "Announce throw speed over 10 m/s", "ttsThrowSpeed", false, "19", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Joust Time", "Announce joust time at start of round", "ttsJoustTime", false, "Orange 1.8", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Joust Speed", "Announce top speed during joust", "ttsJoustSpeed", false, "Orange 32 meters per second", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Max Boost Speed", "Announce max speed when boosting", "ttsMaxBoostSpeed", false, "5 meters per second", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Tube Exit Speed", "Announce speed exiting the launch tube", "ttsTubeExitSpeed", false, "32 meters per second", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Rules Changed", "Announce rule changes", "ttsRulesChanged", false, "Cat changed the rules", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Ping Spike", "Announce when a player's ping spikes", "ttsPingSpike", false, "Cat's ping spiked to 150", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Server Location", "Announce server location on connect", "ttsServerLocation", false, "Chicago, Illinois", settings.getBool('enableTTS') ?? false),
+                _buildTTSSwitch(ref, settings, "Specific Numbers", "Speak numbers with 2 decimal places", "ttsSpecific", false, "18.67", settings.getBool('enableTTS') ?? false),
+                Opacity(
+                  opacity: (settings.getBool('enableTTS') ?? false) ? 1.0 : 0.4,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          title: Text("Female Voice"),
+                          subtitle: Text("Use female Wavenet voice instead of male"),
+                          enabled: settings.getBool('enableTTS') ?? false,
+                        ),
+                      ),
+                      Switch(
+                        value: settings.getBool('ttsFemaleVoice') ?? false,
+                        onChanged: (settings.getBool('enableTTS') ?? false)
+                            ? (bool value) {
+                                settings.setBool('ttsFemaleVoice', value);
+                                ref.refresh(sharedPreferencesProvider);
+                                if (value) {
+                                  ref.read(ttsServiceProvider).speak("Female voice enabled", force: true);
+                                } else {
+                                  ref.read(ttsServiceProvider).speak("Male voice enabled", force: true);
+                                }
+                              }
+                            : null,
+                      ),
+                      SizedBox(width: 20),
+                    ],
+                  ),
+                ),
+                Opacity(
+                  opacity: (settings.getBool('enableTTS') ?? false) ? 1.0 : 0.4,
+                  child: ListTile(
+                    enabled: settings.getBool('enableTTS') ?? false,
+                    title: Text("TTS Speed: ${(settings.getDouble('ttsSpeed') ?? 1.0).toStringAsFixed(1)}x"),
+                    subtitle: Slider(
+                      value: settings.getDouble('ttsSpeed') ?? 1.0,
+                      min: 0.5,
+                      max: 2.0,
+                      divisions: 15,
+                      label: "${(settings.getDouble('ttsSpeed') ?? 1.0).toStringAsFixed(1)}x",
+                      onChanged: (settings.getBool('enableTTS') ?? false)
+                          ? (double value) {
+                              settings.setDouble('ttsSpeed', value);
+                              ref.refresh(sharedPreferencesProvider);
+                            }
+                          : null,
+                      onChangeEnd: (settings.getBool('enableTTS') ?? false)
+                          ? (double value) {
+                              ref.read(ttsServiceProvider).speak("This is the new speed", force: true);
+                            }
+                          : null,
+                    ),
+                  ),
+                ),
+                Opacity(
+                  opacity: (settings.getBool('enableTTS') ?? false) ? 1.0 : 0.4,
+                  child: ListTile(
+                    enabled: settings.getBool('enableTTS') ?? false,
+                    title: Text("TTS Volume: ${((settings.getDouble('ttsVolume') ?? 1.0) * 100).toInt()}%"),
+                    subtitle: Slider(
+                      value: settings.getDouble('ttsVolume') ?? 1.0,
+                      min: 0.0,
+                      max: 1.0,
+                      divisions: 10,
+                      label: "${((settings.getDouble('ttsVolume') ?? 1.0) * 100).toInt()}%",
+                      onChanged: (settings.getBool('enableTTS') ?? false)
+                          ? (double value) {
+                              settings.setDouble('ttsVolume', value);
+                              ref.refresh(sharedPreferencesProvider);
+                            }
+                          : null,
+                      onChangeEnd: (settings.getBool('enableTTS') ?? false)
+                          ? (double value) {
+                              ref.read(ttsServiceProvider).speak("This is the new volume", force: true);
+                            }
+                          : null,
+                    ),
+                  ),
+                ),
+                Opacity(
+                  opacity: (settings.getBool('enableTTS') ?? false) ? 1.0 : 0.4,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ElevatedButton(
+                        onPressed: (settings.getBool('enableTTS') ?? false)
+                            ? () {
+                                ref.read(ttsServiceProvider).speak("Text to speech test successful", force: true);
+                              }
+                            : null,
+                        child: Text("Test TTS Sound"),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 10),
+              ],
+            )
+          ]),
+        ),
 
         SizedBox(
           height: 10,
@@ -309,5 +376,45 @@ class SettingsWidget extends ConsumerWidget {
         ),
       ]))
     ]);
+  }
+
+  Widget _buildTTSSwitch(
+    WidgetRef ref,
+    SharedPreferences settings,
+    String title,
+    String subtitle,
+    String key,
+    bool defaultValue,
+    String previewText, [
+    bool enabled = true,
+  ]) {
+    bool currentValue = settings.getBool(key) ?? defaultValue;
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.4,
+      child: Row(
+        children: [
+          Expanded(
+            child: ListTile(
+              title: Text(title),
+              subtitle: Text(subtitle),
+              enabled: enabled,
+            ),
+          ),
+          Switch(
+            value: currentValue,
+            onChanged: enabled
+                ? (bool value) {
+                    settings.setBool(key, value);
+                    ref.refresh(sharedPreferencesProvider);
+                    if (value && previewText.isNotEmpty) {
+                      ref.read(ttsServiceProvider).speak(previewText, force: true);
+                    }
+                  }
+                : null,
+          ),
+          SizedBox(width: 20),
+        ],
+      ),
+    );
   }
 }

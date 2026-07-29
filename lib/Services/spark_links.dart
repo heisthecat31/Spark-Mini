@@ -9,30 +9,19 @@ String getFormattedLink(
 
   String link = "";
 
-  if (angleBrackets) {
-    switch (linkType) {
-      case 0:
-        link = "<spark://c/$sessionid>";
-        break;
-      case 1:
-        link = "<spark://j/$sessionid>";
-        break;
-      case 2:
-        link = "<spark://s/$sessionid>";
-        break;
-    }
-  } else {
-    switch (linkType) {
-      case 0:
-        link = "spark://c/$sessionid";
-        break;
-      case 1:
-        link = "spark://j/$sessionid";
-        break;
-      case 2:
-        link = "spark://s/$sessionid";
-        break;
-    }
+  switch (linkType) {
+    case 0:
+      link = "https://echo.taxi/spark://c/$sessionid";
+      break;
+    case 1:
+      link = "https://echo.taxi/spark://j/$sessionid";
+      break;
+    case 2:
+      link = "https://echo.taxi/spark://s/$sessionid";
+      break;
+    default:
+      link = "https://echo.taxi/spark://c/$sessionid";
+      break;
   }
 
   if (appendTeamNames) {

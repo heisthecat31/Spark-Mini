@@ -17,4 +17,16 @@ final List<Map<String, dynamic>> colorSchemes = <Map<String, dynamic>>[
     'name': 'Red',
     'color': Colors.red,
   },
+  {
+    'name': 'Blue',
+    'color': Colors.blue,
+  },
+  {
+    'name': 'Green',
+    'color': Colors.green,
+  },
+  {
+    'name': 'Grey',
+    'color': Color(0xFF8E8D8A),
+  },
 ];
