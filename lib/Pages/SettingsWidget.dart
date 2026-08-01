@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spark_mini/Model/ColorSchemes.dart';
 import '../Model/LinkTypes.dart';
 import '../Services/tts_service.dart';
+import '../Services/update_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
 
@@ -368,11 +369,20 @@ class SettingsWidget extends ConsumerWidget {
           height: 10,
         ),
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text("v$versionNumber"),
-            SizedBox(width: 10),
+            TextButton.icon(
+              icon: Icon(Icons.system_update, size: 18),
+              label: Text("Check for Updates"),
+              onPressed: () => UpdateService.checkForUpdates(context, silentIfNoUpdate: false),
+            ),
+            Row(
+              children: [
+                Text("v$versionNumber"),
+                SizedBox(width: 10),
+              ],
+            ),
           ],
-          mainAxisAlignment: MainAxisAlignment.end,
         ),
       ]))
     ]);

@@ -95,7 +95,9 @@ class TTSService {
     }
 
     // Check Goals
-    if (prefs.getBool('ttsGoals') ?? false) {
+    if ((prefs.getBool('ttsGoals') ?? false) ||
+        (prefs.getBool('ttsGoalSpeed') ?? false) ||
+        (prefs.getBool('ttsGoalDistance') ?? false)) {
       _checkGoals(_previousFrame, currentFrame, prefs);
     }
 
@@ -213,16 +215,31 @@ class TTSService {
     }
   }
 
-  void _checkGoals(APIFrame prev, APIFrame curr, SharedPreferences prefs) {
+  void _checkGoals(APIFrame prev, APIFrame curr, SharedPreferences prefs) async {
     if (prev.blue_points != curr.blue_points || prev.orange_points != curr.orange_points) {
+      bool goalsEnabled = prefs.getBool('ttsGoals') ?? false;
       bool speedEnabled = prefs.getBool('ttsGoalSpeed') ?? false;
       bool distEnabled = prefs.getBool('ttsGoalDistance') ?? false;
 
-      if (curr.last_score != null &&
-          (curr.last_score.disc_speed > 0 || curr.last_score.distance_thrown > 0) &&
+      APIFrame latestFrame = curr;
+      APILastScore score = latestFrame.last_score;
+
+      // In Echo VR API /session, last_score disc_speed and distance_thrown can take ~150-400ms after points increment to populate.
+      // Retry checking last_score up to 4 times (600ms total) if speed and distance are still 0.
+      for (int i = 0; i < 4; i++) {
+        score = latestFrame?.last_score;
+        if (score != null && (score.disc_speed > 0 || score.distance_thrown > 0)) {
+          break;
+        }
+        await Future.delayed(const Duration(milliseconds: 150));
+        latestFrame = ref.read(frameProvider) ?? curr;
+      }
+
+      if (score != null &&
+          (score.disc_speed > 0 || score.distance_thrown > 0) &&
           (speedEnabled || distEnabled)) {
-        String distStr = _formatNumber(curr.last_score.distance_thrown, prefs);
-        String speedStr = _formatNumber(curr.last_score.disc_speed, prefs);
+        String distStr = _formatNumber(score.distance_thrown, prefs);
+        String speedStr = _formatNumber(score.disc_speed, prefs);
 
         if (distEnabled && speedEnabled) {
           speak("$distStr meters. $speedStr meters per second");
@@ -231,7 +248,7 @@ class TTSService {
         } else if (speedEnabled) {
           speak("$speedStr meters per second");
         }
-      } else {
+      } else if (goalsEnabled) {
         if (prev.blue_points != curr.blue_points) {
           speak("Blue team scored");
         }

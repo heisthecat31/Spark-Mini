@@ -20,6 +20,7 @@ import 'Services/frame_fetcher.dart';
 import 'Services/other_api_fetchers.dart';
 import 'Services/spark_links.dart';
 import 'Services/tts_service.dart';
+import 'Services/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -241,6 +242,11 @@ class _MyHomePageState extends State<MyHomePage> with RestorationMixin {
   @override
   void initState() {
     super.initState();
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) {
+        UpdateService.checkForUpdates(context, silentIfNoUpdate: true);
+      }
+    });
   }
 
   @override
