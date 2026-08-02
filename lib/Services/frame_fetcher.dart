@@ -6,20 +6,35 @@ import 'package:http/http.dart' as http;
 import 'package:spark_mini/main.dart';
 
 import '../Model/APIFrame.dart';
+import 'replay_service.dart';
 
 class FrameFetcher extends StateNotifier<APIFrame> {
   FrameFetcher(ref) : super(APIFrame()) {
-    // 2. create a timer that fires every second
-    _timer = Timer.periodic(const Duration(milliseconds: 1000), (_) async {
-      final echoVRIP = ref.read(echoVRIPProvider);
-      final echoVRPort = ref.read(echoVRPortProvider);
+    // Poll at ~30 FPS (33 ms) to match standard PC Spark echoreplay recording rate
+    _timer = Timer.periodic(const Duration(milliseconds: 33), (_) async {
+      if (_isFetching) return;
+      _isFetching = true;
+      try {
+        final echoVRIP = ref.read(echoVRIPProvider);
+        final echoVRPort = ref.read(echoVRPortProvider);
 
-      // 3. update the state with the current time
-      state = await fetchAPI(echoVRIP, echoVRPort);
+        final frame = await fetchAPI(echoVRIP, echoVRPort);
+        if (frame != null) {
+          state = frame;
+          ReplayService.instance
+              .onNewFrame(state, ref.read(sharedPreferencesProvider));
+        } else {
+          ReplayService.instance
+              .onNewFrame(null, ref.read(sharedPreferencesProvider));
+        }
+      } finally {
+        _isFetching = false;
+      }
     });
   }
 
   Timer _timer;
+  bool _isFetching = false;
 
   // 4. cancel the timer when finished
   @override
@@ -32,7 +47,7 @@ class FrameFetcher extends StateNotifier<APIFrame> {
     try {
       final response = await http
           .get(Uri.http('$echoVRIP:$echoVRPort', 'session'))
-          .timeout(const Duration(seconds: 1))
+          .timeout(const Duration(milliseconds: 250))
           .onError((error, stackTrace) => null);
       if (response != null) {
         if (response.statusCode == 200 || response.statusCode == 500) {

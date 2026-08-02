@@ -1,14 +1,17 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 // import 'package:share/share.dart';
 // import 'package:esys_flutter_share/esys_flutter_share.dart';
 
+import 'Services/replay_service.dart';
+import 'Services/update_service.dart';
+
 class ReplayWidget extends StatefulWidget {
-  ReplayWidget(this.replayFilesPath);
+  ReplayWidget({this.replayFilesPath});
 
   // This widget is the home page of your application. It is stateful, meaning
   // that it has a State object (defined below) that contains fields that affect
@@ -29,8 +32,9 @@ class ReplayWidget extends StatefulWidget {
 class _ReplayWidget extends State<ReplayWidget> {
   // String directory;
   List filesList = [];
-  final String replayFilesPath;
+  String replayFilesPath;
   Future<String> _future;
+  bool _isReplayViewerInstalled = false;
 
   // final int atlasLinkStyle;
   // final bool atlasLinkUseAngleBrackets;
@@ -39,10 +43,34 @@ class _ReplayWidget extends State<ReplayWidget> {
   // final Settings settings;
   _ReplayWidget(this.replayFilesPath);
 
+  @override
   void initState() {
-    _future = getFileList();
     super.initState();
-    setState(() {});
+    _initPathAndFetch();
+  }
+
+  Future<void> _initPathAndFetch() async {
+    if (replayFilesPath == null || replayFilesPath.isEmpty) {
+      replayFilesPath = await ReplayService.getReplaysFolderPath();
+    }
+    await _checkReplayViewerInstalled();
+    _future = getFileList();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _checkReplayViewerInstalled() async {
+    if (Platform.isAndroid) {
+      try {
+        const channel = MethodChannel('gg.ignitevr.spark_mini/installer');
+        final res = await channel.invokeMethod('isReplayViewerInstalled');
+        _isReplayViewerInstalled = (res == true);
+      } catch (e) {
+        _isReplayViewerInstalled = false;
+      }
+    } else {
+      _isReplayViewerInstalled = true;
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> deleteFile(String filePath) async {
@@ -55,11 +83,22 @@ class _ReplayWidget extends State<ReplayWidget> {
   }
 
   Future<String> getFileList() async {
+    if (replayFilesPath == null || replayFilesPath.isEmpty) {
+      replayFilesPath = await ReplayService.getReplaysFolderPath();
+    }
     final myDir = Directory('$replayFilesPath');
     if (!await myDir.exists()) {
-      await myDir.create();
+      await myDir.create(recursive: true);
     }
-    filesList = await Directory("$replayFilesPath").list().toList();
+    final entities = await myDir.list().toList();
+    entities.sort((a, b) {
+      try {
+        return b.statSync().modified.compareTo(a.statSync().modified);
+      } catch (e) {
+        return 0;
+      }
+    });
+    filesList = entities;
     return Future.value("Hello World");
   }
 
@@ -97,16 +136,10 @@ class _ReplayWidget extends State<ReplayWidget> {
   }
 
   Future<void> _onShareButtonPressed(String filePath, String fileName) async {
-    print("search button clicked");
-    final Uint8List bytes = await new File(filePath).readAsBytes();
+    print("share button clicked");
     if (!Platform.isWindows && !Platform.isLinux) {
-      Share.shareFiles(['$filePath'], text: fileName);
+      Share.shareXFiles([XFile(filePath)], text: fileName);
     }
-    // TODO replace
-    //final ByteData bytes = await rootBundle.load('assets/rec_2020-07-31_23-30-41.echoreplay');
-    // await Share.file('Share Replay', '$fileName.echoreplay',
-    //     bytes, 'application/zip',
-    //     text: 'Shared EchoReplay file from Spark Mini.');
   }
 
   @override
@@ -119,36 +152,152 @@ class _ReplayWidget extends State<ReplayWidget> {
             return const Center(child: const CircularProgressIndicator());
 
           if (snapshot.hasData) {
+            Widget banner;
+            if (Platform.isAndroid && !_isReplayViewerInstalled) {
+              banner = Card(
+                color: Colors.deepOrange.shade900,
+                margin: const EdgeInsets.all(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: Colors.white),
+                          SizedBox(width: 8),
+                          Text(
+                            "VR Replay Viewer Required",
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "You need EchoTools VR Replay Viewer installed on your Quest to watch replay files in VR.",
+                        style: TextStyle(color: Colors.white, fontSize: 14),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        icon: const Icon(Icons.download),
+                        label: const Text("Download & Install Replay Viewer"),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.deepOrange.shade900,
+                        ),
+                        onPressed: () async {
+                          await UpdateService.downloadAndInstallReplayViewer(context);
+                          await _checkReplayViewerInstalled();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
             if (filesList != null && filesList.length > 0) {
+              int totalCount = filesList.length + (banner != null ? 1 : 0);
               return ListView.builder(
-                //if file/folder list is grabbed, then show here
                 padding: const EdgeInsets.all(8),
-                itemCount: filesList.length,
+                itemCount: totalCount,
                 itemBuilder: (context, index) {
+                  if (banner != null && index == 0) {
+                    return banner;
+                  }
+                  int fileIndex = banner != null ? index - 1 : index;
                   return Card(
                       child: ListTile(
                     title: Text(
-                        filesList[index].path.split('/').last.split('\\').last),
+                        filesList[fileIndex].path.split('/').last.split('\\').last),
+                    subtitle: Text(() {
+                      try {
+                        final stat = filesList[fileIndex].statSync();
+                        return '${stat.modified.toString().substring(0, 19)} - ${(stat.size / 1024).toStringAsFixed(1)} KB';
+                      } catch (e) {
+                        return '';
+                      }
+                    }()),
+                    onTap: () async {
+                      if (Platform.isAndroid) {
+                        if (!_isReplayViewerInstalled) {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Replay Viewer Required'),
+                              content: const Text(
+                                  'You need EchoTools VR Replay Viewer installed first to open and watch replay files.\n\nWould you like to download and install it now?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () async {
+                                    Navigator.of(ctx).pop();
+                                    await UpdateService.downloadAndInstallReplayViewer(context);
+                                    await _checkReplayViewerInstalled();
+                                  },
+                                  child: const Text('Download & Install'),
+                                ),
+                              ],
+                            ),
+                          );
+                          return;
+                        }
+                        try {
+                          const channel = MethodChannel('gg.ignitevr.spark_mini/installer');
+                          final hasPerm = await channel.invokeMethod('hasReplayViewerStoragePermission');
+                          if (hasPerm != true) {
+                            showDialog(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Replay Viewer Permission Required'),
+                                content: const Text(
+                                    'EchoTools VR Replay Viewer needs storage permission to open replay files from your headset.\n\nWould you like to open Settings to grant storage permission to Replay Viewer now?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(ctx).pop(),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      Navigator.of(ctx).pop();
+                                      await channel.invokeMethod('requestReplayViewerStoragePermission');
+                                    },
+                                    child: const Text('Grant Permission'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            return;
+                          }
+                          await channel.invokeMethod('launchReplayViewer', {'filePath': filesList[fileIndex].path});
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not launch VR Replay Viewer: $e')),
+                          );
+                        }
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('VR Replay Viewer is supported on Quest/Android devices.')),
+                        );
+                      }
+                    },
                     leading: (() {
                       if (!Platform.isWindows && !Platform.isLinux) {
                         return new IconButton(
                           icon: Icon(Icons.share),
                           onPressed: () async {
                             _onShareButtonPressed(
-                                filesList[index].path,
-                                filesList[index]
+                                filesList[fileIndex].path,
+                                filesList[fileIndex]
                                     .path
                                     .split('/')
                                     .last
                                     .split('\\')
                                     .last);
-                            //Share.text('my text title', 'This is my text to share with other applications.', 'text/plain');
                           },
-                          // icon: Icon(Icons.open_in_full),
-                          // onPressed: () async {
-                          //   OpenFile.open(filesList[index].path);
-                          //   //Share.text('my text title', 'This is my text to share with other applications.', 'text/plain');
-                          // },
                         );
                       }
                     }()),
@@ -156,29 +305,33 @@ class _ReplayWidget extends State<ReplayWidget> {
                       icon: Icon(Icons.delete, color: Colors.redAccent),
                       onPressed: () async {
                         _onDeleteButtonPressed(
-                            filesList[index].path,
-                            filesList[index]
+                            filesList[fileIndex].path,
+                            filesList[fileIndex]
                                 .path
                                 .split('/')
                                 .last
                                 .split('\\')
                                 .last,
                             context);
-                        //Share.text('my text title', 'This is my text to share with other applications.', 'text/plain');
                       },
                     ),
                   ));
                 },
               );
             } else {
-              return Center(
-                child: Container(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    "No Replay Files Found.\n\nTo record .echoreplay files, enable replay file saving in the Settings tab, then join a match.",
-                    textScaleFactor: 1.3,
-                    textAlign: TextAlign.center,
-                  ),
+              return SingleChildScrollView(
+                child: Column(
+                  children: [
+                    if (banner != null) banner,
+                    Container(
+                      padding: EdgeInsets.all(20),
+                      child: Text(
+                        "No Replay Files Found.\n\nTo record compressed .echoreplay files (~90% storage savings), enable replay file saving in the Settings tab, then join a match.",
+                        textScaleFactor: 1.3,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               );
             }

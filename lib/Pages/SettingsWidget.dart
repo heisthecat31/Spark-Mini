@@ -246,6 +246,117 @@ class SettingsWidget extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(height: 10),
+                Text("Replay Recording",
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        title: Text("Enable Replay Recording"),
+                        subtitle: Text(
+                            "Record match telemetry to /sdcard/Spark-mini/replays"),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.getBool('saveReplays') ?? false,
+                      onChanged: (bool value) {
+                        if (value && !(settings.getBool('saveReplays') ?? false)) {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded, color: Colors.amber),
+                                  SizedBox(width: 10),
+                                  Text("Storage Warning"),
+                                ],
+                              ),
+                              content: Text(
+                                "Recording replay files can cause excessive storage use over time.\n\nIt is strongly recommended to keep Heavy Compression enabled to minimize file sizes.",
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                  child: Text("OK"),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        settings.setBool('saveReplays', value);
+                        ref.refresh(sharedPreferencesProvider);
+                      },
+                    ),
+                    SizedBox(width: 20),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        title: Text("Only Record Private Matches"),
+                        subtitle: Text(
+                            "Only record when match_type is echo_arena_private"),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.getBool('onlyRecordPrivateReplays') ?? false,
+                      onChanged: (bool value) {
+                        settings.setBool('onlyRecordPrivateReplays', value);
+                        ref.refresh(sharedPreferencesProvider);
+                      },
+                    ),
+                    SizedBox(width: 20),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        title: Text("Save .echoreplay Files"),
+                        subtitle: Text("Standard text-based replay format"),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.getBool('saveEchoreplay') ?? true,
+                      onChanged: (bool value) {
+                        settings.setBool('saveEchoreplay', value);
+                        ref.refresh(sharedPreferencesProvider);
+                      },
+                    ),
+                    SizedBox(width: 20),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        title: Text("Heavy Compression (.echoreplay)"),
+                        subtitle: Text(
+                            "Zip compress .echoreplay files (~90% storage savings)"),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.getBool('useCompression') ?? true,
+                      onChanged: (bool value) {
+                        settings.setBool('useCompression', value);
+                        ref.refresh(sharedPreferencesProvider);
+                      },
+                    ),
+                    SizedBox(width: 20),
+                  ],
+                ),
+                SizedBox(height: 10),
+              ],
+            )
+          ]),
+        ),
+        Card(
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 10),
                 Text("Text-To-Speech (TTS)", style: TextStyle(fontWeight: FontWeight.bold)),
                 _buildTTSSwitch(ref, settings, "Enable TTS", "Master toggle for voice alerts", "enableTTS", false, "Text to speech enabled"),
                 _buildTTSSwitch(ref, settings, "Player Join", "Announce when a player joins", "ttsPlayerJoin", false, "Cat joined orange", settings.getBool('enableTTS') ?? false),

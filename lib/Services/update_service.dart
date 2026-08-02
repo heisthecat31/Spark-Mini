@@ -10,6 +10,7 @@ class UpdateService {
   static const MethodChannel _channel = MethodChannel('gg.ignitevr.spark_mini/installer');
   static const String _latestReleaseUrl = 'https://api.github.com/repos/heisthecat31/Spark-Mini/releases/latest';
   static const String _allReleasesUrl = 'https://api.github.com/repos/heisthecat31/Spark-Mini/releases';
+  static const String _replayViewerReleaseUrl = 'https://api.github.com/repos/heisthecat31/Spark-Mini/releases/tags/ReplayViewer';
 
   /// Dynamic version comparator ported from EchoVRDataInstaller.
   /// Compares any semantic version string without hardcoded numbers.
@@ -88,7 +89,8 @@ class UpdateService {
       if (releaseData['assets'] != null) {
         for (var asset in releaseData['assets']) {
           String assetName = asset['name'] ?? '';
-          if (assetName.endsWith('.apk')) {
+          String lowerName = assetName.toLowerCase();
+          if (lowerName.endsWith('.apk') && !lowerName.contains('replay') && !lowerName.contains('viewer')) {
             downloadUrl = asset['browser_download_url'] ?? '';
             break;
           }
@@ -249,6 +251,152 @@ class UpdateService {
         Navigator.of(context, rootNavigator: true).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Update failed: $e')),
+        );
+      }
+    }
+  }
+
+  /// Downloads and installs the VR Replay Viewer APK from the latest GitHub release.
+  static Future<void> downloadAndInstallReplayViewer(BuildContext context) async {
+    try {
+      http.Response response = await http.get(
+        Uri.parse(_replayViewerReleaseUrl),
+        headers: {'User-Agent': 'Spark-Mini'},
+      ).timeout(const Duration(seconds: 10));
+
+      Map<String, dynamic> releaseData;
+      if (response.statusCode == 200) {
+        releaseData = jsonDecode(response.body);
+      } else {
+        http.Response listResp = await http.get(
+          Uri.parse(_allReleasesUrl),
+          headers: {'User-Agent': 'Spark-Mini'},
+        ).timeout(const Duration(seconds: 10));
+        if (listResp.statusCode == 200) {
+          List<dynamic> releases = jsonDecode(listResp.body);
+          for (var r in releases) {
+            if (r['tag_name'] == 'ReplayViewer') {
+              releaseData = r;
+              break;
+            }
+          }
+        }
+      }
+
+      String downloadUrl = '';
+      String apkName = 'ReplayViewer.apk';
+      if (releaseData != null && releaseData['assets'] != null) {
+        for (var asset in releaseData['assets']) {
+          String name = asset['name'] ?? '';
+          if ((name.toLowerCase().contains('replay') || name.toLowerCase().contains('viewer')) &&
+              name.toLowerCase().endsWith('.apk')) {
+            downloadUrl = asset['browser_download_url'];
+            apkName = name;
+            break;
+          }
+        }
+      }
+
+      if (downloadUrl.isEmpty) {
+        downloadUrl = 'https://github.com/heisthecat31/Spark-Mini/releases/download/ReplayViewer/ReplayViewer.apk';
+      }
+
+      if (downloadUrl.isEmpty) {
+        if (context.mounted) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Replay Viewer Not Found'),
+              content: const Text(
+                  'Could not find a Replay Viewer APK in the latest GitHub release.\n\nPlease check the Spark-Mini GitHub releases page to download and install ReplayViewer.apk manually.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+
+      final progressNotifier = ValueNotifier<double>(0.0);
+      final statusNotifier = ValueNotifier<String>('Starting download...');
+
+      if (!context.mounted) return;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text('Installing $apkName'),
+          content: ValueListenableBuilder<double>(
+            valueListenable: progressNotifier,
+            builder: (context, progress, _) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LinearProgressIndicator(value: progress > 0 ? progress : null),
+                  const SizedBox(height: 15),
+                  ValueListenableBuilder<String>(
+                    valueListenable: statusNotifier,
+                    builder: (context, status, _) => Text(status),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+
+      final client = http.Client();
+      final request = http.Request('GET', Uri.parse(downloadUrl));
+      final dlResponse = await client.send(request);
+
+      final totalBytes = dlResponse.contentLength ?? 0;
+      int downloadedBytes = 0;
+
+      Directory dir = await getExternalStorageDirectory() ?? await getTemporaryDirectory();
+      File file = File('${dir.path}/$apkName');
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+
+      final sink = file.openWrite();
+
+      await dlResponse.stream.listen(
+        (chunk) {
+          sink.add(chunk);
+          downloadedBytes += chunk.length;
+          if (totalBytes > 0) {
+            double prog = downloadedBytes / totalBytes;
+            progressNotifier.value = prog;
+            int pct = (prog * 100).toInt();
+            statusNotifier.value = 'Downloading Replay Viewer: $pct%';
+          } else {
+            int mb = (downloadedBytes / (1024 * 1024)).toInt();
+            statusNotifier.value = 'Downloading Replay Viewer: ${mb}MB';
+          }
+        },
+      ).asFuture();
+
+      await sink.close();
+      client.close();
+
+      statusNotifier.value = 'Launching installer...';
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      await _channel.invokeMethod('installApk', {'filePath': file.path});
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to download Replay Viewer: $e')),
         );
       }
     }

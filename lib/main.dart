@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer';
 import 'package:desktop_window/desktop_window.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'Pages/MatchRulesPage.dart';
 import 'Pages/OpenSparkLinkScreen.dart';
 import 'Model/APIFrame.dart';
@@ -21,6 +22,7 @@ import 'Services/other_api_fetchers.dart';
 import 'Services/spark_links.dart';
 import 'Services/tts_service.dart';
 import 'Services/update_service.dart';
+import 'ReplayWidget.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -242,11 +244,63 @@ class _MyHomePageState extends State<MyHomePage> with RestorationMixin {
   @override
   void initState() {
     super.initState();
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) {
+        _checkStoragePermission();
+      }
+    });
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) {
         UpdateService.checkForUpdates(context, silentIfNoUpdate: true);
       }
     });
+  }
+
+  Future<void> _checkStoragePermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      const channel = MethodChannel('gg.ignitevr.spark_mini/installer');
+      final bool hasPermission =
+          await channel.invokeMethod('hasStoragePermission') == true;
+      if (!hasPermission && mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.folder_special, color: Colors.amber),
+                SizedBox(width: 10),
+                Text("Storage Permission Required"),
+              ],
+            ),
+            content: Text(
+              "Spark Mini requires storage access to record and manage replay files in /sdcard/Spark-mini/replays.\n\n"
+              "Please tap 'Grant Permission' below to open settings and allow storage access.",
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                },
+                child: Text("Later"),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  try {
+                    await channel.invokeMethod('requestStoragePermission');
+                  } catch (e) {}
+                },
+                child: Text("Grant Permission"),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      print("Error checking storage permission: $e");
+    }
   }
 
   @override
@@ -264,7 +318,7 @@ class _MyHomePageState extends State<MyHomePage> with RestorationMixin {
           icon: const Icon(Icons.share), label: "Share Match"),
       NavigationDestination(icon: const Icon(Icons.rule), label: "Match Rules"),
       // NavigationDestination(icon: const Icon(Icons.bug_report), label: "Debug"),
-      // BottomNavigationBarItem(icon: const Icon(Icons.replay), label: "Replays"),
+      NavigationDestination(icon: const Icon(Icons.replay), label: "Replay Files"),
       // BottomNavigationBarItem(icon: const Icon(Icons.web), label: "Ignite Stats"),
       NavigationDestination(
           icon: const Icon(Icons.settings), label: "Settings"),
@@ -275,7 +329,7 @@ class _MyHomePageState extends State<MyHomePage> with RestorationMixin {
       ShareWidget(),
       MatchRulesPage(),
       // DebugPage(),
-      // ReplayWidget(replayFilePath),
+      ReplayWidget(),
       // IgniteStatsWidget(),
       // ColorPage(Colors.yellow),
       SettingsWidget(),
