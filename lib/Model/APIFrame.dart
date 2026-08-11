@@ -123,14 +123,18 @@ class APIPlayer {
   final String name;
   final int ping;
   final APIStats stats;
+  final List<double> velocity;
+  final List<double> headPosition;
 
-  APIPlayer({this.name, this.ping, this.stats});
+  APIPlayer({this.name, this.ping, this.stats, this.velocity, this.headPosition});
 
   factory APIPlayer.fromJson(Map<String, dynamic> json) {
     return APIPlayer(
       name: json['name'],
       ping: json['ping'],
       stats: APIStats.fromJson(json['stats']),
+      velocity: json['velocity'] != null ? List<double>.from(json['velocity'].map((x) => x.toDouble())) : null,
+      headPosition: json['head'] != null && json['head']['position'] != null ? List<double>.from(json['head']['position'].map((x) => x.toDouble())) : null,
     );
   }
 }

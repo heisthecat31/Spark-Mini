@@ -9,37 +9,56 @@ import '../Model/APIFrame.dart';
 import 'replay_service.dart';
 
 class FrameFetcher extends StateNotifier<APIFrame> {
-  FrameFetcher(ref) : super(APIFrame()) {
-    // Poll at ~30 FPS (33 ms) to match standard PC Spark echoreplay recording rate
-    _timer = Timer.periodic(const Duration(milliseconds: 33), (_) async {
-      if (_isFetching) return;
-      _isFetching = true;
-      try {
-        final echoVRIP = ref.read(echoVRIPProvider);
-        final echoVRPort = ref.read(echoVRPortProvider);
+  final Ref _ref;
 
-        final frame = await fetchAPI(echoVRIP, echoVRPort);
-        if (frame != null) {
-          state = frame;
-          ReplayService.instance
-              .onNewFrame(state, ref.read(sharedPreferencesProvider));
-        } else {
-          ReplayService.instance
-              .onNewFrame(null, ref.read(sharedPreferencesProvider));
-        }
-      } finally {
-        _isFetching = false;
-      }
-    });
+  FrameFetcher(this._ref) : super(APIFrame()) {
+    _scheduleNextFetch();
   }
 
   Timer _timer;
   bool _isFetching = false;
+  bool _disposed = false;
 
-  // 4. cancel the timer when finished
+  void _scheduleNextFetch() {
+    if (_disposed) return;
+
+    final prefs = _ref.read(sharedPreferencesProvider);
+    final saveReplays = prefs.getBool('saveReplays') ?? false;
+    // When recording replays, poll at 33ms (~30 FPS).
+    // Otherwise poll at 100ms (10 FPS) to prevent Quest CPU/network flooding
+    // which causes Echo VR in-game menu/button freezes.
+    final delayMs = saveReplays ? 33 : 100;
+
+    _timer = Timer(Duration(milliseconds: delayMs), () async {
+      if (_disposed) return;
+      if (!_isFetching) {
+        _isFetching = true;
+        try {
+          final echoVRIP = _ref.read(echoVRIPProvider);
+          final echoVRPort = _ref.read(echoVRPortProvider);
+
+          final frame = await fetchAPI(echoVRIP, echoVRPort);
+          if (_disposed) return;
+          if (frame != null) {
+            state = frame;
+            ReplayService.instance
+                .onNewFrame(state, _ref.read(sharedPreferencesProvider));
+          } else {
+            ReplayService.instance
+                .onNewFrame(null, _ref.read(sharedPreferencesProvider));
+          }
+        } finally {
+          _isFetching = false;
+        }
+      }
+      _scheduleNextFetch();
+    });
+  }
+
   @override
   void dispose() {
-    _timer.cancel();
+    _disposed = true;
+    _timer?.cancel();
     super.dispose();
   }
 

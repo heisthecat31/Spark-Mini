@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../Model/APIFrame.dart';
+import 'tape_ffi.dart';
 
 final replayServiceProvider = Provider<ReplayService>((ref) {
   return ReplayService.instance;
@@ -25,6 +27,10 @@ class ReplayService {
   DateTime sessionStartTime;
   DateTime lastRecordedTime;
   List<String> echoreplayBuffer = [];
+
+  // Tape FFI stuff
+  int _tapeHandle = 0;
+  bool _useTape = false;
 
   DateTime lastValidMatchTime;
 
@@ -74,7 +80,7 @@ class ReplayService {
         frame.game_status != null &&
         frame.game_status.isNotEmpty &&
         frame.game_status != 'lobby' &&
-        (!onlyRecordPrivate || frame.match_type == 'echo_arena_private');
+        (!onlyRecordPrivate || (frame.private_match ?? false) == true);
 
     if (!inMatch) {
       if (isRecording) {
@@ -88,10 +94,10 @@ class ReplayService {
     }
 
     if (!isRecording) {
-      _startNewSession(frame.sessionid);
+      _startNewSession(frame.sessionid, prefs);
     } else if (frame.sessionid != currentSessionId && frame.sessionid.isNotEmpty) {
       _stopAndSave(prefs);
-      _startNewSession(frame.sessionid);
+      _startNewSession(frame.sessionid, prefs);
     }
 
     lastValidMatchTime = DateTime.now();
@@ -103,22 +109,40 @@ class ReplayService {
     }
     lastRecordedTime = now;
 
-    final timestampStr = DateFormat('yyyy/MM/dd HH:mm:ss.SSS').format(now);
     final jsonStr = jsonEncode(frame.raw ?? {});
-    echoreplayBuffer.add('$timestampStr\t$jsonStr');
+    
+    // Tape FFI Streaming
+    if (_useTape && _tapeHandle != 0) {
+      TapeFFI.instance.writeFrame(_tapeHandle, now.millisecondsSinceEpoch, jsonStr);
+    }
+
+    // Legacy echoreplay buffering
+    final saveEchoreplay = prefs.getBool('saveEchoreplay') ?? true;
+    if (saveEchoreplay) {
+      final timestampStr = DateFormat('yyyy/MM/dd HH:mm:ss.SSS').format(now);
+      echoreplayBuffer.add('$timestampStr\t$jsonStr');
+    }
   }
 
-  void _startNewSession(String sessionId) {
+  void _startNewSession(String sessionId, SharedPreferences prefs) async {
     currentSessionId = sessionId;
     sessionStartTime = DateTime.now();
     lastRecordedTime = DateTime.now();
     echoreplayBuffer.clear();
+    
+    _useTape = (prefs.getBool('saveTape') ?? true) && TapeFFI.instance.isReady;
+    if (_useTape) {
+      final dir = await getReplaysDirectory();
+      final baseFileName = 'rec_${DateFormat('yyyy-MM-dd_HH-mm-ss').format(sessionStartTime)}';
+      final tapePath = '${dir.path}/$baseFileName.tape';
+      _tapeHandle = TapeFFI.instance.createTape(tapePath, sessionStartTime.millisecondsSinceEpoch);
+    }
+
     isRecording = true;
   }
 
   Future<void> _stopAndSave(SharedPreferences prefs) async {
-    if (!isRecording || echoreplayBuffer.isEmpty) {
-      isRecording = false;
+    if (!isRecording) {
       return;
     }
 
@@ -128,8 +152,15 @@ class ReplayService {
 
     echoreplayBuffer.clear();
     currentSessionId = '';
+    
+    if (_useTape && _tapeHandle != 0) {
+      TapeFFI.instance.closeTape(_tapeHandle);
+      _tapeHandle = 0;
+    }
 
-    await _writeReplayFiles(lines, startTime, prefs);
+    if (lines.isNotEmpty) {
+      await _writeReplayFiles(lines, startTime, prefs);
+    }
   }
 
   Future<void> _writeReplayFiles(
@@ -148,12 +179,12 @@ class ReplayService {
         final echoreplayPath = '${dir.path}/$baseFileName.echoreplay';
         final content = lines.join('\n');
         if (useCompression) {
-          // Zip compress .echoreplay matching PC Spark's useCompression (~90% storage reduction)
-          final archive = Archive();
-          final fileBytes = utf8.encode(content);
-          archive.addFile(
-              ArchiveFile('$baseFileName.echoreplay', fileBytes.length, fileBytes));
-          final zipBytes = ZipEncoder().encode(archive);
+          // Offload CPU-heavy zip compression to an isolate via compute()
+          // to prevent freezing the Flutter UI thread at the end of a match.
+          final zipBytes = await compute(_compressReplayContent, {
+            'content': content,
+            'filename': '$baseFileName.echoreplay',
+          });
           if (zipBytes != null) {
             await File(echoreplayPath).writeAsBytes(zipBytes);
           }
@@ -165,4 +196,12 @@ class ReplayService {
       print('Error saving replay file: $e');
     }
   }
+}
+
+List<int> _compressReplayContent(Map<String, String> args) {
+  final archive = Archive();
+  final fileBytes = utf8.encode(args['content'] ?? '');
+  archive.addFile(
+      ArchiveFile(args['filename'] ?? 'replay.echoreplay', fileBytes.length, fileBytes));
+  return ZipEncoder().encode(archive);
 }

@@ -13,6 +13,7 @@ import 'Pages/DebugPage.dart';
 import 'Pages/SettingsWidget.dart';
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter_background/flutter_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -30,6 +31,23 @@ Future<void> main() async {
 
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     setMaxWindowSize();
+  }
+
+  if (Platform.isAndroid) {
+    try {
+      final androidConfig = FlutterBackgroundAndroidConfig(
+        notificationTitle: "Spark Mini",
+        notificationText: "Running in background to track stats and TTS",
+        notificationImportance: AndroidNotificationImportance.Default,
+        notificationIcon: AndroidResource(name: 'launcher_icon', defType: 'mipmap'),
+      );
+      bool hasPermissions = await FlutterBackground.initialize(androidConfig: androidConfig);
+      if (hasPermissions) {
+        await FlutterBackground.enableBackgroundExecution();
+      }
+    } catch (e) {
+      print("FlutterBackground error: $e");
+    }
   }
 
   runApp(ProviderScope(
@@ -80,50 +98,18 @@ final versionNumberProvider = StateProvider((ref) {
 });
 
 final orangeTeamVRMLInfoProvider = StateProvider((ref) {
-  final f = ref.watch(orangeTeamVRMLInfoFutureProvider);
-
-  return f.when(
-      data: (data) => data,
-      error: (e1, e2) => Map<String, dynamic>(),
-      loading: () => Map<String, dynamic>());
-});
-
-final orangeTeamVRMLInfoFutureProvider = FutureProvider((ref) async {
-  final players = ref.watch(frameProvider.select((value) =>
-      jsonEncode(value?.teams[1].players.map((e) => e.name).toList())));
-  if (players != null) {
-    return await getTeamNameFromPlayersJson(players);
-  } else {
-    return Map<String, dynamic>();
-  }
+  return Map<String, dynamic>();
 });
 
 final blueTeamVRMLInfoProvider = StateProvider((ref) {
-  final f = ref.watch(blueTeamVRMLInfoFutureProvider);
-
-  return f.when(
-      data: (data) => data,
-      error: (e1, e2) => Map<String, dynamic>(),
-      loading: () => Map<String, dynamic>());
+  return Map<String, dynamic>();
 });
 
-final blueTeamVRMLInfoFutureProvider = FutureProvider((ref) async {
-  final players = ref.watch(frameProvider.select((value) =>
-      jsonEncode(value?.teams[0].players.map((e) => e.name).toList())));
-  if (players != null) {
-    return await getTeamNameFromPlayersJson(players);
-  } else {
-    return Map<String, dynamic>();
-  }
+final inGameProvider = Provider<bool>((ref) {
+  return ref.watch(frameProvider.select((frame) => frame != null));
 });
-
-// TODO this refreshes every frame
-final inGameProvider = StateProvider((ref) {
-  final APIFrame frame = ref.watch(frameProvider);
-  return frame != null;
-});
-final sessionIPProvider = StateProvider<String>((ref) {
-  return ref.watch(frameProvider)?.sessionip ?? "";
+final sessionIPProvider = Provider<String>((ref) {
+  return ref.watch(frameProvider.select((frame) => frame?.sessionip ?? ""));
 });
 final sparkLinkProvider = StateProvider<String>((ref) {
   final APIFrame frame = ref.watch(frameProvider);

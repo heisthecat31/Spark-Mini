@@ -132,30 +132,7 @@ class SettingsWidget extends ConsumerWidget {
                     width: 20,
                   ),
                 ]),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ListTile(
-                        title: Text("Append team names"),
-                        subtitle: Text(
-                            "Adds auto-detected VRML team names to the end"),
-                      ),
-                    ),
-                    Switch(
-                      value: settings.getBool('linkAppendTeamNames'),
-                      onChanged: (bool value) {
-                        settings.setBool('linkAppendTeamNames', value);
-                        ref.refresh(sharedPreferencesProvider);
-                      },
-                    ),
-                    SizedBox(
-                      width: 20,
-                    ),
-                  ],
-                ),
-                SizedBox(
-                  height: 10,
-                ),
+
               ],
             )
           ]),
@@ -252,9 +229,9 @@ class SettingsWidget extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: ListTile(
-                        title: Text("Enable Replay Recording"),
+                        title: Text("Enable Replay Recording (30 FPS)"),
                         subtitle: Text(
-                            "Record match telemetry to /sdcard/Spark-mini/replays"),
+                            "Record replays at 30 FPS. When OFF, polls at 10 FPS to prevent Quest menu/button freezes."),
                       ),
                     ),
                     Switch(
@@ -268,11 +245,12 @@ class SettingsWidget extends ConsumerWidget {
                                 children: [
                                   Icon(Icons.warning_amber_rounded, color: Colors.amber),
                                   SizedBox(width: 10),
-                                  Text("Storage Warning"),
+                                  Text("Performance & Storage Warning"),
                                 ],
                               ),
                               content: Text(
-                                "Recording replay files can cause excessive storage use over time.\n\nIt is strongly recommended to keep Heavy Compression enabled to minimize file sizes.",
+                                "Enabling replay recording increases Echo VR polling to 30 FPS, which can increase Wi-Fi load and cause occasional menu lag on some Quest headsets.\n\n"
+                                "When OFF, Spark Mini uses adaptive 10 FPS polling to keep Quest buttons and menus responsive.",
                               ),
                               actions: [
                                 TextButton(
@@ -290,61 +268,80 @@ class SettingsWidget extends ConsumerWidget {
                     SizedBox(width: 20),
                   ],
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ListTile(
-                        title: Text("Only Record Private Matches"),
-                        subtitle: Text(
-                            "Only record when match_type is echo_arena_private"),
+                Opacity(
+                  opacity: (settings.getBool('saveReplays') ?? false) ? 1.0 : 0.4,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          title: Text("Only Record Private Matches"),
+                          subtitle: Text(
+                              "Only record when match_type is echo_arena_private"),
+                          enabled: settings.getBool('saveReplays') ?? false,
+                        ),
                       ),
-                    ),
-                    Switch(
-                      value: settings.getBool('onlyRecordPrivateReplays') ?? false,
-                      onChanged: (bool value) {
-                        settings.setBool('onlyRecordPrivateReplays', value);
-                        ref.refresh(sharedPreferencesProvider);
-                      },
-                    ),
-                    SizedBox(width: 20),
-                  ],
+                      Switch(
+                        value: settings.getBool('onlyRecordPrivateReplays') ?? false,
+                        onChanged: (settings.getBool('saveReplays') ?? false)
+                            ? (bool value) {
+                                settings.setBool('onlyRecordPrivateReplays', value);
+                                ref.refresh(sharedPreferencesProvider);
+                              }
+                            : null,
+                      ),
+                      SizedBox(width: 20),
+                    ],
+                  ),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ListTile(
-                        title: Text("Save .echoreplay Files"),
-                        subtitle: Text("Standard text-based replay format"),
+
+                Opacity(
+                  opacity: (settings.getBool('saveReplays') ?? false) ? 1.0 : 0.4,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          title: Text("Save .echoreplay Files"),
+                          subtitle: Text("Standard text-based replay format"),
+                          enabled: settings.getBool('saveReplays') ?? false,
+                        ),
                       ),
-                    ),
-                    Switch(
-                      value: settings.getBool('saveEchoreplay') ?? true,
-                      onChanged: (bool value) {
-                        settings.setBool('saveEchoreplay', value);
-                        ref.refresh(sharedPreferencesProvider);
-                      },
-                    ),
-                    SizedBox(width: 20),
-                  ],
+                      Switch(
+                        value: settings.getBool('saveEchoreplay') ?? true,
+                        onChanged: (settings.getBool('saveReplays') ?? false)
+                            ? (bool value) {
+                                settings.setBool('saveEchoreplay', value);
+                                ref.refresh(sharedPreferencesProvider);
+                              }
+                            : null,
+                      ),
+                      SizedBox(width: 20),
+                    ],
+                  ),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ListTile(
-                        title: Text("Heavy Compression (.echoreplay)"),
-                        subtitle: Text(
-                            "Zip compress .echoreplay files (~90% storage savings)"),
+                Opacity(
+                  opacity: (settings.getBool('saveReplays') ?? false) ? 1.0 : 0.4,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          title: Text("Heavy Compression (.echoreplay)"),
+                          subtitle: Text(
+                              "Zip compress .echoreplay files (~90% storage savings)"),
+                          enabled: settings.getBool('saveReplays') ?? false,
+                        ),
                       ),
-                    ),
-                    Switch(
-                      value: settings.getBool('useCompression') ?? true,
-                      onChanged: (bool value) {
-                        settings.setBool('useCompression', value);
-                        ref.refresh(sharedPreferencesProvider);
-                      },
-                    ),
-                    SizedBox(width: 20),
-                  ],
+                      Switch(
+                        value: settings.getBool('useCompression') ?? true,
+                        onChanged: (settings.getBool('saveReplays') ?? false)
+                            ? (bool value) {
+                                settings.setBool('useCompression', value);
+                                ref.refresh(sharedPreferencesProvider);
+                              }
+                            : null,
+                      ),
+                      SizedBox(width: 20),
+                    ],
+                  ),
                 ),
                 SizedBox(height: 10),
               ],

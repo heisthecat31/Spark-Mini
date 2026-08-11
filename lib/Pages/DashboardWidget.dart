@@ -168,47 +168,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
                             leading: Icon(Icons.map),
                           ),
                           children: [
-                            (() {
-                              if (ipLocation != null &&
-                                  ipLocation['ip-api'] != null &&
-                                  ipLocation['ip-api']['lat'] != null) {
-                                final LatLng latLon = LatLng(
-                                    ipLocation['ip-api']['lat'],
-                                    ipLocation['ip-api']['lon']);
-                                return Container(
-                                    height: 200,
-                                    child: FlutterMap(
-                                      options: MapOptions(
-                                        center: latLon,
-                                        zoom: 3.5,
-                                        // interactive: false
-                                      ),
-                                      children: [
-                                        TileLayer(
-                                            urlTemplate:
-                                                "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-                                            subdomains: ['a', 'b', 'c']),
-                                        MarkerLayer(
-                                          markers: [
-                                            Marker(
-                                              width: 10.0,
-                                              height: 10.0,
-                                              point: latLon,
-                                              builder: (ctx) => Container(
-                                                margin: EdgeInsets.all(0.0),
-                                                decoration: BoxDecoration(
-                                                    color: Colors.red,
-                                                    shape: BoxShape.circle),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ));
-                              } else {
-                                return Text('No location found');
-                              }
-                            }())
+                            const _ServerLocationMapWidget(),
                           ],
                         ),
                       ],
@@ -820,9 +780,11 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
     for (var i = 0; i < ips.length; i++) {
       if (findingQuestIP) {
         final ip = await checkIP(ips[i]);
-        setState(() {
-          findingQuestIPProgress += min(1.0 / totalIPs, 1);
-        });
+        if (i % 4 == 0 || i == ips.length - 1 || ip != "") {
+          setState(() {
+            findingQuestIPProgress += min((1.0 / totalIPs) * 4, 1);
+          });
+        }
         print(findingQuestIPProgress);
         if (ip != "") {
           setState(() {
@@ -845,7 +807,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
     try {
       final response = await http
           .get(Uri.http('$ip:6721', 'session'))
-          .timeout(Duration(seconds: 5), onTimeout: () {
+          .timeout(Duration(milliseconds: 400), onTimeout: () {
         return http.Response('Error', 408);
       });
       if (response.statusCode == 408) {
@@ -860,6 +822,53 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
     } on SocketException catch (e) {
       print("Socket Exception: $ip");
       return "";
+    }
+  }
+}
+
+class _ServerLocationMapWidget extends ConsumerWidget {
+  const _ServerLocationMapWidget({Key key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ipLocation = ref.watch(ipLocationResponseProvider);
+    if (ipLocation != null &&
+        ipLocation['ip-api'] != null &&
+        ipLocation['ip-api']['lat'] != null) {
+      final LatLng latLon = LatLng(
+          ipLocation['ip-api']['lat'],
+          ipLocation['ip-api']['lon']);
+      return Container(
+          height: 200,
+          child: FlutterMap(
+            options: MapOptions(
+              center: latLon,
+              zoom: 3.5,
+            ),
+            children: [
+              TileLayer(
+                  urlTemplate:
+                      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                  subdomains: ['a', 'b', 'c']),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    width: 10.0,
+                    height: 10.0,
+                    point: latLon,
+                    builder: (ctx) => Container(
+                      margin: EdgeInsets.all(0.0),
+                      decoration: BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ));
+    } else {
+      return Text('No location found');
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
@@ -43,8 +44,25 @@ class TTSService {
     final double volume = prefs.getDouble('ttsVolume') ?? 1.0;
 
     try {
+      final dir = await getTemporaryDirectory();
+      final cacheDir = Directory('${dir.path}/tts_cache');
+      if (!await cacheDir.exists()) {
+        await cacheDir.create(recursive: true);
+      }
+
+      final String safeKey =
+          base64UrlEncode(utf8.encode('$text|$voiceName|$speed'))
+              .replaceAll('=', '');
+      final file = File('${cacheDir.path}/$safeKey.mp3');
+
+      if (await file.exists() && await file.length() > 0) {
+        await audioPlayer.setVolume(volume);
+        await audioPlayer.play(DeviceFileSource(file.path));
+        return;
+      }
+
       final response = await http.post(
-        Uri.parse('https://api.ignitevr.gg/tts'),
+        Uri.parse('https://sparkapi-production-e6df.up.railway.app/tts'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           "text": text,
@@ -56,8 +74,6 @@ class TTSService {
 
       if (response.statusCode == 200) {
         final bytes = response.bodyBytes;
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}/tts_output.mp3');
         await file.writeAsBytes(bytes);
         await audioPlayer.setVolume(volume);
         await audioPlayer.play(DeviceFileSource(file.path));
@@ -275,20 +291,69 @@ class TTSService {
     }
   }
 
+  void _monitorJoust(APIFrame startFrame, int teamIndex, SharedPreferences prefs) async {
+    double startGameClock = startFrame.game_clock;
+    double maxTubeExitSpeed = 0;
+    double maxSpeed = 0;
+    Set<String> playersWhoExitedTube = {};
+
+    int maxTimeoutMs = 10000;
+    int intervalMs = 33;
+    int elapsed = 0;
+    String teamName = teamIndex == 0 ? "Blue" : "Orange";
+
+    while (elapsed < maxTimeoutMs) {
+      await Future.delayed(Duration(milliseconds: intervalMs));
+      elapsed += intervalMs;
+      
+      APIFrame frame = ref.read(frameProvider);
+      if (frame == null || frame.game_status != "playing") return;
+
+      if (teamIndex >= frame.teams.length) return;
+      APITeam team = frame.teams[teamIndex];
+      for (APIPlayer player in team.players) {
+        if (player.velocity == null || player.headPosition == null) continue;
+        
+        double speed = sqrt(player.velocity[0]*player.velocity[0] + player.velocity[1]*player.velocity[1] + player.velocity[2]*player.velocity[2]);
+        
+        double zPos = player.headPosition[2];
+        
+        bool exitedTube = teamIndex == 0 ? zPos > -40 : zPos < 40;
+        
+        if (exitedTube && !playersWhoExitedTube.contains(player.name)) {
+          playersWhoExitedTube.add(player.name);
+          if (speed > maxTubeExitSpeed) maxTubeExitSpeed = speed;
+        }
+
+        if (speed > maxSpeed) maxSpeed = speed;
+
+        bool crossedMidline = teamIndex == 0 ? zPos > 0 : zPos < 0;
+        if (crossedMidline) {
+          double joustTime = startGameClock - frame.game_clock;
+          
+          if (prefs.getBool('ttsTubeExitSpeed') ?? false) {
+            speak("${_formatNumber(maxTubeExitSpeed, prefs)} meters per second");
+          }
+          bool joustTimeEnabled = prefs.getBool('ttsJoustTime') ?? false;
+          bool joustSpeedEnabled = prefs.getBool('ttsJoustSpeed') ?? false;
+          
+          if (joustTimeEnabled && joustSpeedEnabled) {
+            speak("$teamName ${_formatNumber(joustTime, prefs)} ${_formatNumber(maxSpeed, prefs)} meters per second");
+          } else if (joustTimeEnabled) {
+            speak("$teamName ${_formatNumber(joustTime, prefs)}");
+          } else if (joustSpeedEnabled) {
+            speak("$teamName ${_formatNumber(maxSpeed, prefs)} meters per second");
+          }
+          return; 
+        }
+      }
+    }
+  }
+
   void _checkJoustsAndTubeExit(APIFrame prev, APIFrame curr, SharedPreferences prefs) {
     if (prev.game_status == "pre_match" && curr.game_status == "playing") {
-      if (prefs.getBool('ttsTubeExitSpeed') ?? false) {
-        speak("${_formatNumber(32.0, prefs)} meters per second");
-      }
-      bool joustTime = prefs.getBool('ttsJoustTime') ?? false;
-      bool joustSpeed = prefs.getBool('ttsJoustSpeed') ?? false;
-      if (joustTime && joustSpeed) {
-        speak("Orange ${_formatNumber(1.8, prefs)} ${_formatNumber(32.0, prefs)} meters per second");
-      } else if (joustTime) {
-        speak("Orange ${_formatNumber(1.8, prefs)}");
-      } else if (joustSpeed) {
-        speak("Orange ${_formatNumber(32.0, prefs)} meters per second");
-      }
+      _monitorJoust(curr, 0, prefs);
+      _monitorJoust(curr, 1, prefs);
     }
   }
 
