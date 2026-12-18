@@ -206,6 +206,26 @@ class APILastThrow {
       this.off_axis_penalty,
       this.throw_move_penalty});
 
+  /// Max arm throw speed in Echo VR. The API can report speed_from_arm above
+  /// this; anything over the cap is really wrist speed.
+  static const double maxArmSpeed = 12.0;
+
+  double get displayArmSpeed {
+    final arm = speed_from_arm ?? 0;
+    return arm > maxArmSpeed ? maxArmSpeed : arm;
+  }
+
+  double get displayTouchArmSpeed {
+    final arm = arm_speed ?? 0;
+    return arm > maxArmSpeed ? maxArmSpeed : arm;
+  }
+
+  double get displayWristSpeed {
+    final arm = speed_from_arm ?? 0;
+    final wrist = speed_from_wrist ?? 0;
+    return arm > maxArmSpeed ? wrist + (arm - maxArmSpeed) : wrist;
+  }
+
   factory APILastThrow.fromJson(Map<String, dynamic> json) {
     return APILastThrow(
       arm_speed: json['arm_speed'],

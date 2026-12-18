@@ -7,6 +7,7 @@ import 'package:network_info_plus/network_info_plus.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:share_plus/share_plus.dart';
 import '../Model/APIFrame.dart';
+import '../PlaytimeCard.dart';
 import 'package:http/http.dart' as http;
 import '../Services/server_score.dart';
 import '../main.dart';
@@ -42,6 +43,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
         body: ListView(
           padding: const EdgeInsets.all(8),
           children: <Widget>[
+            const PlaytimeCard(),
             (() {
               if (!inGame) {
                 // not in game
@@ -237,7 +239,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
                             trailing: Column(
                               children: [
                                 Text('Arm: ' +
-                                    frame.last_throw.speed_from_arm
+                                    frame.last_throw.displayArmSpeed
                                         .toStringAsFixed(2) +
                                     ' m/s'),
                                 Text('Movement: ' +
@@ -245,7 +247,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
                                         .toStringAsFixed(2) +
                                     ' m/s'),
                                 Text('Wrist: ' +
-                                    frame.last_throw.speed_from_wrist
+                                    frame.last_throw.displayWristSpeed
                                         .toStringAsFixed(2) +
                                     ' m/s'),
                               ],
@@ -269,14 +271,14 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
                                 DataRow(cells: <DataCell>[
                                   DataCell(Text('Arm Speed')),
                                   DataCell(Text('' +
-                                      frame.last_throw.speed_from_arm
+                                      frame.last_throw.displayArmSpeed
                                           .toStringAsFixed(2) +
                                       ' m/s'))
                                 ]),
                                 DataRow(cells: <DataCell>[
                                   DataCell(Text('Wrist Speed')),
                                   DataCell(Text('' +
-                                      frame.last_throw.speed_from_wrist
+                                      frame.last_throw.displayWristSpeed
                                           .toStringAsFixed(2) +
                                       ' m/s'))
                                 ]),
@@ -302,7 +304,7 @@ class DashboardWidgetState extends ConsumerState<DashboardWidget> {
                                 DataRow(cells: <DataCell>[
                                   DataCell(Text('Arm Speed')),
                                   DataCell(Text('' +
-                                      frame.last_throw.arm_speed
+                                      frame.last_throw.displayTouchArmSpeed
                                           .toStringAsFixed(2) +
                                       ' m/s'))
                                 ]),

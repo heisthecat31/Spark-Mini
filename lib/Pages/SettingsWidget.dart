@@ -354,6 +354,48 @@ class SettingsWidget extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(height: 10),
+                Text("Background", style: TextStyle(fontWeight: FontWeight.bold)),
+                ListTile(
+                  leading: Icon(
+                    backgroundExecutionEnabled
+                        ? Icons.check_circle_outline
+                        : Icons.error_outline,
+                    color: backgroundExecutionEnabled
+                        ? Colors.green
+                        : Colors.orange,
+                  ),
+                  title: Text(backgroundExecutionEnabled
+                      ? "Running in background"
+                      : "Not running in background"),
+                  subtitle: Text(backgroundExecutionEnabled
+                      ? "TTS and playtime keep working while Spark Mini is closed."
+                      : (backgroundExecutionError ??
+                              "The background service did not start.") +
+                          "\nTTS only works while the app is open. Allow notifications for Spark Mini in Android settings, then restart the app."),
+                  isThreeLine: !backgroundExecutionEnabled,
+                ),
+
+                Text("Community", style: TextStyle(fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        title: Text("Contribute my playtime"),
+                        subtitle: Text(
+                            "Adds your hours to the community total and puts your EchoVR name on the public leaderboard. Sends an anonymous install ID, your name and a seconds count. The total still shows when this is off."),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.getBool('shareGlobalPlaytime') ?? true,
+                      onChanged: (bool value) {
+                        settings.setBool('shareGlobalPlaytime', value);
+                        ref.refresh(sharedPreferencesProvider);
+                      },
+                    ),
+                    SizedBox(width: 20),
+                  ],
+                ),
+
                 Text("Text-To-Speech (TTS)", style: TextStyle(fontWeight: FontWeight.bold)),
                 _buildTTSSwitch(ref, settings, "Enable TTS", "Master toggle for voice alerts", "enableTTS", false, "Text to speech enabled"),
                 _buildTTSSwitch(ref, settings, "Player Join", "Announce when a player joins", "ttsPlayerJoin", false, "Cat joined orange", settings.getBool('enableTTS') ?? false),

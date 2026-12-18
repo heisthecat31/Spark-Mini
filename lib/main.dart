@@ -21,9 +21,17 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'Services/frame_fetcher.dart';
 import 'Services/other_api_fetchers.dart';
 import 'Services/spark_links.dart';
+import 'Services/playtime_service.dart';
 import 'Services/tts_service.dart';
 import 'Services/update_service.dart';
 import 'ReplayWidget.dart';
+
+/// Whether the Android foreground service actually started. TTS and the playtime
+/// clock only keep running in the background while this is true.
+bool backgroundExecutionEnabled = false;
+
+/// Why it did not start, for display in Settings. Null when it did.
+String backgroundExecutionError;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,11 +49,28 @@ Future<void> main() async {
         notificationImportance: AndroidNotificationImportance.Default,
         notificationIcon: AndroidResource(name: 'launcher_icon', defType: 'mipmap'),
       );
-      bool hasPermissions = await FlutterBackground.initialize(androidConfig: androidConfig);
-      if (hasPermissions) {
-        await FlutterBackground.enableBackgroundExecution();
+      // initialize() returning false means the user declined a permission it needs.
+      // Previously that just fell through silently and background execution was never
+      // enabled, so TTS stopped the moment the app left the foreground with nothing
+      // to indicate why. Record the outcome so the Settings page can surface it.
+      bool hasPermissions =
+          await FlutterBackground.initialize(androidConfig: androidConfig);
+
+      if (hasPermissions && !FlutterBackground.isBackgroundExecutionEnabled) {
+        backgroundExecutionEnabled =
+            await FlutterBackground.enableBackgroundExecution();
+      } else {
+        backgroundExecutionEnabled =
+            FlutterBackground.isBackgroundExecutionEnabled;
+      }
+
+      if (!backgroundExecutionEnabled) {
+        backgroundExecutionError = hasPermissions
+            ? 'Android refused to start the background service.'
+            : 'Permission denied. Spark Mini can only run while open.';
       }
     } catch (e) {
+      backgroundExecutionError = e.toString();
       print("FlutterBackground error: $e");
     }
   }
@@ -170,6 +195,7 @@ class MyApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(sharedPreferencesProvider);
     ref.watch(ttsServiceProvider); // Keep TTS Service alive
+    ref.watch(playtimeServiceProvider); // Keep the playtime clock running
 
     return MaterialApp(
       title: 'Spark Mini',
